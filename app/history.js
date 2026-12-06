@@ -74,6 +74,8 @@
         db = AE.parseLuaGlobals(src.lua).globals.AlterEgoDB;
       } catch (e) { return; }
       if (!db || !db.global) return;
+      var reset = Number(db.global.weeklyReset) || Number(src.weeklyReset) || 0;
+      if (snapshot.week && reset && reset !== snapshot.week) return;
 
       var chars = AE.asMap(db.global.characters);
       Object.keys(chars).forEach(function (guid) {
@@ -113,6 +115,8 @@
         var runs = mp.numCompletedDungeonRuns || {};
 
         out[src.id + '/' + guid] = {
+          protection: src.protection || null,
+          capturedAt: src.capturedAt || snapshot.capturedAt,
           name: info.name || '?',
           realm: info.realm || '?',
           classFile: (info.class || {}).file || '',
@@ -135,24 +139,69 @@
     return out;
   }
 
-  function buildWeeks(failed) {
-    var manifest = (global.AE_MANIFEST && global.AE_MANIFEST.history) || [];
-    var byWeek = {};
-    (global.AE_HISTORY || []).forEach(function (snap) {
-      byWeek[snap.week] = snap;
+  function historyWeeks(snapshots) {
+    var latest = Object.create(null);
+    var byWeek = Object.create(null);
+    (snapshots || []).forEach(function (snapshot) {
+      var previous = latest[snapshot.week];
+      var snapshotAt = Number(snapshot.capturedAt) || 0;
+      var previousAt = previous ? Number(previous.capturedAt) || 0 : 0;
+      if (!previous || snapshotAt > previousAt
+          || (snapshotAt === previousAt && (!previous.regional || snapshot.regional))) {
+        latest[snapshot.week] = snapshot;
+      }
     });
 
-    weeks = manifest
-      .filter(function (m) { return byWeek[m.week]; })
-      .sort(function (a, b) { return a.week - b.week; })
-      .map(function (m) {
-        return {
-          week: m.week,
-          label: m.label,
-          characters: distill(byWeek[m.week])
+    (snapshots || []).forEach(function (snapshot) {
+      var key = snapshot.week;
+      var sources = snapshot.sources || [];
+      if (!sources.length && Number(key) > 0) byWeek[key] = byWeek[key] || Object.create(null);
+      sources.forEach(function (source) {
+        var db;
+        try { db = AE.parseLuaGlobals(source.lua).globals.AlterEgoDB; } catch (error) { return; }
+        if (!db || !db.global) return;
+        var reset = Number(db.global.weeklyReset) || Number(source.weeklyReset) || Number(snapshot.week);
+        if (!isFinite(reset) || reset <= 0) return;
+        var capturedAt = Number(source.capturedAt) || Number(snapshot.capturedAt) || 0;
+        var exact = latest[reset];
+        if (exact && capturedAt <= (Number(exact.capturedAt) || 0)
+            && !(exact.sources || []).some(function (entry) { return entry.id === source.id; })) return;
+        var bucket = byWeek[reset] = byWeek[reset] || Object.create(null);
+        var previous = bucket[source.id];
+        var snapshotAt = Number(snapshot.capturedAt) || 0;
+        var regional = snapshot.regional === true;
+        if (previous && (previous.capturedAt > capturedAt
+            || (previous.capturedAt === capturedAt && previous.snapshotAt > snapshotAt)
+            || (previous.capturedAt === capturedAt && previous.snapshotAt === snapshotAt
+                && ((previous.regional && !regional)
+                    || (previous.regional === regional && previous.week === reset))))) return;
+        bucket[source.id] = {
+          source: Object.assign({}, source, { capturedAt: capturedAt }),
+          capturedAt: capturedAt,
+          snapshotAt: snapshotAt,
+          regional: regional,
+          week: Number(snapshot.week)
         };
       });
+    });
 
+    return Object.keys(byWeek).sort(function (first, second) { return first - second; }).map(function (key) {
+      var reset = Number(key);
+      var date = new Date(reset * 1000);
+      var sources = Object.keys(byWeek[key]).sort().map(function (id) { return byWeek[key][id].source; });
+      return {
+        week: reset,
+        label: date.getFullYear() + '-' + ('0' + (date.getMonth() + 1)).slice(-2) + '-' + ('0' + date.getDate()).slice(-2),
+        characters: distill({ week: reset, sources: sources })
+      };
+    });
+  }
+
+  function buildWeeks(failed) {
+    var manifest = (global.AE_MANIFEST && global.AE_MANIFEST.history) || [];
+    var included = Object.create(null);
+    manifest.forEach(function (entry) { included[entry.week] = true; });
+    weeks = historyWeeks((global.AE_HISTORY || []).filter(function (snapshot) { return included[snapshot.week]; }));
     loaded = true;
     return failed;
   }
@@ -190,7 +239,7 @@
     }
 
     body.appendChild(el('p', 'note',
-      tn('共 {n} 个游戏周的快照。按 WoW 周重置时间分桶，不是自然周。', { n: weeks.length }) +
+      tn('共 {n} 份周快照。按各数据源的游戏周重置时间分别记录，日期按本机时区显示。', { n: weeks.length }) +
       (weeks.length === 1 ? tr('目前只有本周，等下周重置后就能看到变化。') : '')));
 
     /*
@@ -264,7 +313,11 @@
     var table = el('table', 'mini-table trend');
     var hr = el('tr');
     hr.appendChild(el('th', null, '角色'));
-    weeks.forEach(function (w) { hr.appendChild(el('th', 'num', w.label)); });
+    weeks.forEach(function (w) {
+      var heading = el('th', 'num', w.label);
+      heading.title = tn('周重置：{when}', { when: new Date(w.week * 1000).toLocaleString() });
+      hr.appendChild(heading);
+    });
     table.appendChild(hr);
 
     var s = AE.state.settings;
@@ -311,6 +364,10 @@
         // A week with nothing to show gets the same quiet dot as a missing week;
         // a bright "·" next to a dim one looked like two different things.
         if (td.textContent === '·') td.className += ' empty';
+        if (r.protection) {
+          td.appendChild(el('span', 'sub', ' *'));
+          td.title = tn('扫描保护保留的旧数据，采集于 {when}', { when: new Date(r.capturedAt * 1000).toLocaleString() });
+        }
         row.appendChild(td);
       });
       table.appendChild(row);
@@ -324,6 +381,7 @@
   // 口径能被单独验：趋势里的「本周大秘境本数」必须和主表那一列同一个定义
   // （只数大秘境）。第 20 轮这两处曾经差一个数（主表 4、趋势 5）。
   AE.distillForTest = distill;
+  AE.historyWeeksForTest = historyWeeks;
 
   /**
    * 主表当前筛选下可见的角色 key 集合（趋势只画这些人）。

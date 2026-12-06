@@ -342,7 +342,9 @@
       SCAN_BUSY: '另一次扫描仍在进行，请稍后重试。',
       TIMEOUT: '扫描未能及时完成，请稍后重试；也可从托盘菜单手动扫描。',
       BRIDGE_TIMEOUT: '未收到桌面程序的扫描结果，请确认已退出旧版程序并重新打开新版。',
-      MISSING_SCRIPT: '缺少 tools/scan.ps1，请重新完整解压程序。'
+      MISSING_SCRIPT: '缺少 tools/scan.ps1，请重新完整解压程序。',
+      STATE_INVALID: '可信扫描状态损坏，已停止发布。请先备份 data，再从 data/snapshots 恢复 scan-state.json。',
+      ACCEPT_CHANGED: '存档已变化，未接受此次操作。请先刷新扫描，再核对最新的保护提示。'
     };
     AE.toast({ title: '扫描未完成', body: hints[code] || '请检查插件是否启用，并在游戏中 /reload 后重试。托盘菜单的「立即重新扫描」可查看详细原因。', kind: 'bad', ms: 9000 });
   }
@@ -359,7 +361,7 @@
     else scanFailure(result.error);
   }
 
-  function requestManualScan() {
+  function requestManualScan(acceptance) {
     if (manualScan) return;
     var bridge = global.chrome && global.chrome.webview;
     if (!bridge || !bridge.postMessage || !bridge.addEventListener) {
@@ -379,9 +381,26 @@
     manualScan.timer = global.setTimeout(function () {
       finishManualScan({ type: 'scan-result', id: id, ok: false, error: 'BRIDGE_TIMEOUT' });
     }, 130000);
-    try { bridge.postMessage({ type: 'scan', id: id }); }
+    var message = { type: 'scan', id: id };
+    if (acceptance && acceptance.sourceKey && acceptance.protection) {
+      message.acceptSource = acceptance.sourceKey;
+      message.acceptFingerprint = acceptance.protection.fingerprint;
+    }
+    try { bridge.postMessage(message); }
     catch (e) { finishManualScan({ type: 'scan-result', id: id, ok: false, error: 'BRIDGE_TIMEOUT' }); }
   }
+
+  AE.acceptScanSource = function (source) {
+    var bridge = global.chrome && global.chrome.webview;
+    if (!bridge || !bridge.postMessage || !bridge.addEventListener) {
+      var command = 'powershell -NoProfile -ExecutionPolicy Bypass -File .\\tools\\scan.ps1 -AcceptSource '
+        + source.sourceKey + ' -AcceptFingerprint ' + source.protection.fingerprint;
+      AE.toast({ title: '请在看板目录运行确认命令', body: command, ms: 0,
+        actions: [{ label: '复制命令', onClick: function () { AE.copyWithToast(command, '确认命令'); } }] });
+      return;
+    }
+    requestManualScan(source);
+  };
 
   function wireRefresh() {
     doc.getElementById('btn-refresh').addEventListener('click', requestManualScan);

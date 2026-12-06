@@ -127,7 +127,9 @@ function runCase(name) {
     var flavor = path.join(wow, '_retail_');
     var addon = path.join(flavor, 'Interface', 'AddOns', 'AlterEgo');
     mkdir(tools);
-    fs.copyFileSync(path.join(ROOT, 'tools', 'scan.ps1'), path.join(tools, 'scan.ps1'));
+    ['scan.ps1', 'scan-protection.ps1', 'scan-lua.cs'].forEach(function (name) {
+      fs.copyFileSync(path.join(ROOT, 'tools', name), path.join(tools, name));
+    });
     write(path.join(tools, 'config.json'), JSON.stringify({
       wowPaths: [wow],
       absorbDownloadedSettings: false,

@@ -4,8 +4,6 @@
   data/data.js for the local dashboard.
 
   Deliberate design notes (see plan):
-    * This script does NO Lua parsing. It only finds files, reads bytes, and
-      escapes them into a JS string. All parsing happens in app/lua-parser.js.
     * Output is UTF-8 WITH BOM on purpose: file:// has no Content-Type header, so
       a BOM makes data.js self-describing regardless of the referencing document.
     * All console output is ASCII. The Windows console codepage here is 936 and
@@ -22,12 +20,15 @@
 #>
 
 [CmdletBinding()]
-param()
+param(
+    [ValidatePattern('^[a-f0-9]{64}$')][string]$AcceptSource,
+    [ValidatePattern('^[a-f0-9]{64}$')][string]$AcceptFingerprint
+)
 
 $ErrorActionPreference = 'Stop'
 
 $SCHEMA_VERSION = 1
-$TOOL_VERSION   = '1.22.4'
+$TOOL_VERSION   = '1.22.5'
 $REPO           = 'Lianzy-Baimiao/WowAltBoard'
 $AUTHOR         = '白描'
 
@@ -178,12 +179,15 @@ function Test-LuaComplete {
 # Read a SavedVariables file, falling back to WoW's .bak if the live file is
 # mid-write. Returns $null when neither is usable.
 function Read-SavedVariable {
-    param([Parameter(Mandatory)][string]$Path)
+    param([Parameter(Mandatory)][string]$Path, [switch]$AlterEgo)
     foreach ($p in @($Path, ($Path + '.bak'))) {
         if (-not (Test-Path -LiteralPath $p)) { continue }
         try {
             $text = Read-SharedUtf8 $p
-            if (Test-LuaComplete $text) {
+            $valid = $false
+            if ($AlterEgo) { $null = [WowAltBoard.ScanLua]::Read($text); $valid = $true }
+            else { $valid = Test-LuaComplete $text }
+            if ($valid) {
                 return [pscustomobject]@{
                     Text     = $text
                     UsedPath = $p
@@ -276,7 +280,8 @@ function Get-WowRoots {
     }
 
     # 1. Manual override wins outright.
-    foreach ($p in @($Config.wowPaths)) {
+    $manualPaths = @($Config.wowPaths | Where-Object { $_ })
+    foreach ($p in $manualPaths) {
         if (-not $p) { continue }
         $before = $found.Count
         if (Test-FlavorDir $p) { Add-Root (Split-Path -Parent $p) 'config.json' }
@@ -287,7 +292,7 @@ function Get-WowRoots {
             Write-Warn "config.json wowPaths entry is not a World of Warcraft folder, ignoring: $p"
         }
     }
-    if ($found.Count -gt 0) { return $found.ToArray() }
+    if ($manualPaths.Count -gt 0) { return $found.ToArray() }
 
     # 2. Walk up from the tool's own location (works when dropped inside WoW).
     $cur = $BaseDir
@@ -389,9 +394,9 @@ function Get-AlterEgoSources {
             foreach ($acct in $acctDirs) {
                 if ($exclude -contains $acct.Name) { continue }
                 $svPath = Join-Path $acct.FullName 'SavedVariables\AlterEgo.lua'
-                if (-not (Test-Path -LiteralPath $svPath)) { continue }
+                if (-not (Test-Path -LiteralPath $svPath) -and -not (Test-Path -LiteralPath ($svPath + '.bak'))) { continue }
 
-                $res = Read-SavedVariable $svPath
+                $res = Read-SavedVariable $svPath -AlterEgo
                 if (-not $res) {
                     [void]$errors.Add([pscustomobject]@{
                         path    = $svPath
@@ -655,20 +660,17 @@ function Import-DownloadedSettings {
 # week across two files and merge two others into one -- every weekly delta then
 # comes out silently wrong.
 #
-# `global.weeklyReset` exists exactly once per file (there is no nested key of
-# that name in AlterEgo's schema), so a narrow regex is safe here. Everything
-# else in this script stays parser-free; real Lua parsing happens in the browser.
-function Get-WeeklyResetKey {
-    param([Parameter(Mandatory)]$Sources)
-    $best = 0
-    foreach ($s in $Sources) {
-        $m = [regex]::Match($s.lua, '\["weeklyReset"\]\s*=\s*(\d+)')
-        if ($m.Success) {
-            $v = [int64]$m.Groups[1].Value
-            if ($v -gt $best) { $best = $v }
+function Get-WeeklyResetKeys {
+    param([Parameter(Mandatory)]$Sources, $PreviousSources)
+    $sourceKeys = @($Sources | ForEach-Object { $_.sourceKey })
+    $resets = @($Sources | ForEach-Object { [int64]$_.weeklyReset })
+    $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+    foreach ($source in $PreviousSources) {
+        if ($sourceKeys -notcontains $source.sourceKey -and $source.weeklyReset -gt $now) {
+            $resets += [int64]$source.weeklyReset
         }
     }
-    return $best
+    return @($resets | Where-Object { $_ -gt 0 } | Sort-Object -Unique)
 }
 
 # The snapshot stores raw Lua, so one parser serves both the live view and the
@@ -691,12 +693,17 @@ function Write-HistorySnapshot {
     [void]$sb.AppendLine('window.AE_HISTORY = window.AE_HISTORY || [];')
     [void]$sb.AppendLine('window.AE_HISTORY.push({')
     [void]$sb.AppendLine("  week: $WeekKey,")
+    [void]$sb.AppendLine('  regional: true,')
     [void]$sb.AppendLine("  capturedAt: $([int64]([DateTimeOffset]::UtcNow).ToUnixTimeSeconds()),")
     [void]$sb.AppendLine('  sources: [')
     foreach ($s in $Sources) {
+        if ($s.weeklyReset -ne $WeekKey) { continue }
         [void]$sb.AppendLine('    {')
         [void]$sb.AppendLine("      id: $(ConvertTo-JsString $s.id),")
         [void]$sb.AppendLine("      displayName: $(ConvertTo-JsString $s.displayName),")
+        [void]$sb.AppendLine("      capturedAt: $($s.capturedAt),")
+        [void]$sb.AppendLine("      weeklyReset: $($s.weeklyReset),")
+        [void]$sb.AppendLine("      protection: $(if ($s.protection) { ConvertTo-Json -InputObject $s.protection -Depth 5 -Compress } else { 'null' }),")
         [void]$sb.AppendLine("      lua: $(ConvertTo-JsString $s.lua),")
         [void]$sb.AppendLine('    },')
     }
@@ -705,26 +712,38 @@ function Write-HistorySnapshot {
 
     # Rewritten in place for the whole week, so the stored state is the latest
     # one before the reset -- which is the state a weekly view wants.
-    Write-JsFile -Path $file -Content $sb.ToString()
+    if ($WeekKey -gt [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() -or -not (Test-Path -LiteralPath $file)) {
+        if (Test-Path -LiteralPath $file) {
+            $previousText = [IO.File]::ReadAllText($file)
+            $legacyFile = Join-Path $HistDir ("$WeekKey-legacy.js")
+            if ($previousText -notmatch '(?m)^  regional: true,\r?$' -and -not (Test-Path -LiteralPath $legacyFile)) {
+                Copy-Item -LiteralPath $file -Destination $legacyFile -ErrorAction Stop
+            }
+        }
+        Write-JsFile -Path $file -Content $sb.ToString()
+    }
+}
 
+function Write-HistoryIndex {
     $keep = [int]$Config.historyWeeksToKeep
     if ($keep -lt 1) { $keep = 1 }
     $all = @(Get-ChildItem -LiteralPath $HistDir -Filter '*.js' -File -ErrorAction SilentlyContinue |
-             Where-Object { $_.BaseName -match '^\d+$' } |
-             Sort-Object { [int64]$_.BaseName } -Descending)
-    if ($all.Count -gt $keep) {
-        foreach ($old in $all[$keep..($all.Count - 1)]) {
+             Where-Object { $_.BaseName -match '^\d+(?:-legacy)?$' } |
+             Sort-Object { [int64]($_.BaseName -split '-')[0] } -Descending)
+    if ($all.Count -gt 0) {
+        $cutoff = [int64]($all[0].BaseName -split '-')[0] - ([int64]$keep * 604800)
+        foreach ($old in @($all | Where-Object { [int64]($_.BaseName -split '-')[0] -le $cutoff })) {
             Remove-Item -LiteralPath $old.FullName -Force -ErrorAction SilentlyContinue
         }
-        $all = $all[0..($keep - 1)]
+        $all = @($all | Where-Object { [int64]($_.BaseName -split '-')[0] -gt $cutoff })
     }
 
     $mb = New-Object System.Text.StringBuilder
     [void]$mb.AppendLine('// WowAltBoard history index. Metadata only -- the snapshots')
     [void]$mb.AppendLine('// themselves are loaded on demand when the trend view is opened.')
     [void]$mb.AppendLine('window.AE_MANIFEST = { history: [')
-    foreach ($f in ($all | Sort-Object { [int64]$_.BaseName })) {
-        $wk = [int64]$f.BaseName
+    foreach ($f in ($all | Sort-Object { [int64]($_.BaseName -split '-')[0] })) {
+        $wk = [int64]($f.BaseName -split '-')[0]
         $label = [DateTimeOffset]::FromUnixTimeSeconds($wk).ToLocalTime().ToString('yyyy-MM-dd')
         [void]$mb.AppendLine("  { week: $wk, file: $(ConvertTo-JsString ('history/' + $f.Name)), " +
                              "label: $(ConvertTo-JsString $label), size: $($f.Length) },")
@@ -733,7 +752,7 @@ function Write-HistorySnapshot {
     Write-JsFile -Path (Join-Path $DataDir 'manifest.js') -Content $mb.ToString()
 
     $totalMb = (($all | Measure-Object Length -Sum).Sum) / 1MB
-    Write-Step ('week {0}, {1} snapshots kept, {2:N1} MB total' -f $WeekKey, $all.Count, $totalMb)
+    Write-Step ('{0} snapshots kept across {1} weeks, {2:N1} MB total' -f $all.Count, $keep, $totalMb)
 }
 
 # --------------------------------------------------------------------------
@@ -909,6 +928,10 @@ try {
     catch [Threading.AbandonedMutexException] { $ownsScanMutex = $true }
     if (-not $ownsScanMutex) { Stop-Friendly -Code 'SCAN_BUSY' -Message 'Another scan is still running. Try again shortly.' }
 
+    Add-Type -Path (Join-Path $ToolsDir 'scan-lua.cs')
+    . (Join-Path $ToolsDir 'scan-protection.ps1')
+    $previousState = Read-ScanState
+
     Write-Host 'Locating World of Warcraft...'
     $roots = @(Get-WowRoots)
     if ($roots.Count -eq 0) {
@@ -922,7 +945,9 @@ try {
     Write-Host ''
     Write-Host 'Reading AlterEgo SavedVariables...'
     $scan = Get-AlterEgoSources -Roots $roots
-    if ($scan.sources.Count -eq 0) {
+    $nextState = Protect-ScanSources -Scan $scan -Previous $previousState
+    Add-AddonDiagnostics -Scan $scan -Roots $roots
+    if ($scan.sources.Count -eq 0 -and -not $previousState.initialized) {
         Write-Host ''
         Write-Host 'No data. Working out why...'
         $diag    = Get-NoDataDiagnosis -Roots $roots
@@ -989,6 +1014,7 @@ try {
     [void]$sb.AppendLine("  scannedAtLocal: $(ConvertTo-JsString (Get-Date -Format 'yyyy-MM-dd HH:mm:ss')),")
     [void]$sb.AppendLine("  addonVersion: $(ConvertTo-JsString $addon.addonVersion),")
     [void]$sb.AppendLine("  author: $(ConvertTo-JsString $AUTHOR),")
+    [void]$sb.AppendLine("  scanWarnings: $(ConvertTo-Json -InputObject @($scan.warnings.ToArray()) -Depth 5 -Compress),")
     # The page cannot discover where the browser saves downloads, so tell it.
     [void]$sb.AppendLine("  downloadsDir: $(ConvertTo-JsString (Get-DownloadsFolder)),")
     [void]$sb.AppendLine("  repo: $(ConvertTo-JsString $REPO),")
@@ -1050,6 +1076,10 @@ try {
         if ($s.degraded) { $degraded = 'true' }
         [void]$sb.AppendLine('    {')
         [void]$sb.AppendLine("      id: $(ConvertTo-JsString $s.id),")
+        [void]$sb.AppendLine("      sourceKey: $(ConvertTo-JsString $s.sourceKey),")
+        [void]$sb.AppendLine("      capturedAt: $($s.capturedAt),")
+        [void]$sb.AppendLine("      weeklyReset: $($s.weeklyReset),")
+        [void]$sb.AppendLine("      protection: $(if ($s.protection) { ConvertTo-Json -InputObject $s.protection -Depth 5 -Compress } else { 'null' }),")
         [void]$sb.AppendLine("      account: $(ConvertTo-JsString $s.account),")
         [void]$sb.AppendLine("      displayName: $(ConvertTo-JsString $s.displayName),")
         [void]$sb.AppendLine("      flavor: $(ConvertTo-JsString $s.flavor),")
@@ -1067,6 +1097,7 @@ try {
     [void]$sb.AppendLine('};')
 
     $dataPath = Join-Path $DataDir 'data.js'
+    Save-ScanState -Previous $previousState -Next $nextState
     Write-JsFile -Path $dataPath -Content $sb.ToString()
     $outSize = (Get-Item -LiteralPath $dataPath).Length
     Write-Step ('{0} sources, {1:N0} KB written' -f $scan.sources.Count, ($outSize / 1KB))
@@ -1138,8 +1169,14 @@ try {
 
     Write-Host ''
     Write-Host 'Writing weekly history snapshot...'
-    $weekKey = Get-WeeklyResetKey -Sources $scan.sources
-    Write-HistorySnapshot -Sources $scan.sources -WeekKey $weekKey
+    $weekKeys = @(Get-WeeklyResetKeys -Sources $scan.sources -PreviousSources $previousState.sources)
+    if ($weekKeys.Count -eq 0) {
+        Write-Warn 'could not determine the weekly reset time; skipping the history snapshot'
+    }
+    foreach ($weekKey in $weekKeys) {
+        Write-HistorySnapshot -Sources $scan.sources -WeekKey $weekKey
+    }
+    Write-HistoryIndex
 
     $manifestPath = Join-Path $DataDir 'manifest.js'
     if (-not (Test-Path -LiteralPath $manifestPath)) {

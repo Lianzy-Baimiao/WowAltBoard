@@ -437,7 +437,8 @@
     spark:     '闪光',
     bonusroll: '额外奖励',
     delve:     '地下堡',
-    delveMap:  '藏宝图'
+    delveMap:  '藏宝图',
+    item:      '物品'
   };
 
   // -------------------------------------------------------- currency headers

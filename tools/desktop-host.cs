@@ -125,11 +125,19 @@ internal sealed class DashboardWindow : Form
             if (!data.TryGetValue("id", out request) || !(request is string) ||
                 !System.Text.RegularExpressions.Regex.IsMatch((string)request, "^[a-zA-Z0-9-]{1,80}$")) return;
             string id = (string)request;
+            object sourceValue, fingerprintValue;
+            data.TryGetValue("acceptSource", out sourceValue);
+            data.TryGetValue("acceptFingerprint", out fingerprintValue);
+            string acceptSource = sourceValue as string, acceptFingerprint = fingerprintValue as string;
+            if ((sourceValue != null || fingerprintValue != null) &&
+                (!System.Text.RegularExpressions.Regex.IsMatch(acceptSource ?? "", "^[a-f0-9]{64}$") ||
+                 !System.Text.RegularExpressions.Regex.IsMatch(acceptFingerprint ?? "", "^[a-f0-9]{64}$")))
+            { SendScanResult(id, "ACCEPT_CHANGED"); return; }
             if (updating) { SendScanResult(id, "SCAN_BUSY"); return; }
             if (scanning) { SendScanResult(id, "SCAN_BUSY"); return; }
             scanning = true;
             string error;
-            try { error = await System.Threading.Tasks.Task.Run(() => DesktopScanner.Run(root)); }
+            try { error = await System.Threading.Tasks.Task.Run(() => DesktopScanner.Run(root, 120000, acceptSource, acceptFingerprint)); }
             finally { scanning = false; }
             SendScanResult(id, error);
         }

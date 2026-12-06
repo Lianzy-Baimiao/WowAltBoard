@@ -253,6 +253,7 @@
         name: str(c.name, '#' + id),
         type: type,
         quantity: num(c.quantity),
+        bagCount: num(c.bagCount, null),
         totalEarned: num(c.totalEarned),
         trackedQuantity: num(c.trackedQuantity),
         maxQuantity: num(c.maxQuantity),
@@ -448,6 +449,7 @@
       guid: guid,
       sourceId: source.id,
       sourceName: source.displayName,
+      weeklyReset: source.weeklyReset,
 
       name: str(info.name, '?'),
       realm: str(info.realm, '?'),
@@ -724,7 +726,7 @@
 
     // --- Currencies -------------------------------------------------------
     // Ordered by the addon's table (active season first), unknown ids appended.
-    var wantedTypes = { crest: 1, catalyst: 1, spark: 1, bonusroll: 1 };
+    var wantedTypes = { crest: 1, catalyst: 1, spark: 1, bonusroll: 1, item: 1 };
     var present = {};
     characters.forEach(function (ch) {
       Object.keys(ch.currencies.byId).forEach(function (id) {
@@ -1117,6 +1119,9 @@
         path: s.path,
         usedPath: s.usedPath,
         degraded: s.degraded === true,
+        sourceKey: s.sourceKey,
+        protection: s.protection || null,
+        capturedAt: num(s.capturedAt),
         size: num(s.size),
         mtime: num(s.mtime),
         mtimeLocal: s.mtimeLocal,
@@ -1143,6 +1148,7 @@
 
       var g = db.global || {};
       info.dbVersion = num(g.dbVersion, null);
+      info.weeklyReset = num(g.weeklyReset);
       weeklyReset = Math.max(weeklyReset, num(g.weeklyReset));
 
       // The user already expressed display preferences in-game; use the richest
@@ -1226,6 +1232,7 @@
       addonVersion: raw.addonVersion || '',
       wowRoots: AE.asArray(raw.wowRoots),
       scanErrors: AE.asArray(raw.errors),
+      scanWarnings: AE.asArray(raw.scanWarnings),
       tables: tables,
       sources: sources,
       characters: characters,

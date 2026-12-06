@@ -667,7 +667,7 @@
       currencyId: id,
       label: function () { return L.currencyShort(id, meta ? meta.name : ''); },
       headTitle: function () {
-        return (meta ? meta.name : '#' + id) + '\ncurrencyID ' + id;
+        return (meta ? meta.name : '#' + id) + (meta && meta.type === 'item' ? '\nitemID ' : '\ncurrencyID ') + id;
       },
       sort: function (ch) {
         var c = ch.currencies.byId[id];
@@ -702,6 +702,7 @@
         }
 
         lines.push(tn('当前持有　{n}', { n: group3(c.quantity) }));
+        if (c.type === 'item' && c.bagCount != null) lines.push(tn('背包持有　{n}', { n: group3(c.bagCount) }));
         if (c.totalEarned) lines.push(tn('累计获得　{n}', { n: group3(c.totalEarned) }));
         if (cap) {
           lines.push(tn('{kind}　{have} / {max}', {

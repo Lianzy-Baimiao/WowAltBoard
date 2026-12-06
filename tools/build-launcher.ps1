@@ -181,6 +181,8 @@ $T_ZH = @{
     HeadNoWrite= '这个文件夹不让写入，扫描结果没处放'
     BodyNoWrite= "扫描器要在自己所在的文件夹里建 data\ 目录来放结果，而这个位置拒绝写入 —— 常见原因是解压到了 Program Files、或者放在只读的网络共享上。`n`n把整个 WowAltBoard 文件夹整体移到能写的地方（桌面、D:\ 之类），再双击一次就行。不需要管理员权限。"
 
+    HeadState  = '可信扫描状态损坏，已保留现有看板数据'
+    BodyState  = "扫描器停止了发布，避免覆盖已有角色。请先备份整个 data 文件夹，再从 data\snapshots 选择一份可信 JSON，复制为 data\scan-state.json 后重扫。没有快照时，可在备份后移走损坏的 scan-state.json，让程序尝试从现有 data.js 迁移。详情见 docs\scan-protection.md。"
     HeadUnknown= '扫描失败，没有生成数据'
     BodyUnknown= "这次的失败原因不在已知情况里。下面的「详细信息」是扫描器的原始输出，可以照着排查，也可以点「复制详情」发给作者。"
 }
@@ -264,6 +266,8 @@ $T_EN = @{
     HeadNoWrite= 'This folder is not writable, so there is nowhere to put the scan results'
     BodyNoWrite= "The scanner needs to create a data\ folder beside itself, and this location refuses writes — usually because the program was extracted into Program Files or a read-only network share.`n`nMove the whole WowAltBoard folder somewhere writable (Desktop, D:\ etc.) and double-click it again. Administrator rights are not required."
 
+    HeadState  = 'The trusted scan state is damaged; existing board data was kept'
+    BodyState  = "Publishing stopped to protect existing characters. Back up the whole data folder, then copy a trusted JSON from data\snapshots to data\scan-state.json and rescan. If no snapshot exists, back up and move the damaged scan-state.json aside to try migrating existing data.js. See docs\scan-protection.md."
     HeadUnknown= 'Scan failed; no data was generated'
     BodyUnknown= "This failure is not one of the known cases. 'Details' below contains the scanner's raw output; use it to investigate, or click 'Copy details' and send it to the author."
 }
@@ -412,6 +416,8 @@ public static class Launcher
     static readonly string T_HEADNOWRITE= @@HEADNOWRITE@@;
     static readonly string T_BODYNOWRITE= @@BODYNOWRITE@@;
     static readonly string T_HEADUNKNOWN= @@HEADUNKNOWN@@;
+    static readonly string T_HEADSTATE  = @@HEADSTATE@@;
+    static readonly string T_BODYSTATE  = @@BODYSTATE@@;
     static readonly string T_BODYUNKNOWN= @@BODYUNKNOWN@@;
 
     static string BaseDir;
@@ -750,6 +756,7 @@ public static class Launcher
         else if (code == "NO_SAVEDVARS")   { head = T_HEADNOSAVED;  body = T_BODYNOSAVED;  }
         else if (code == "SV_UNREADABLE")  { head = T_HEADUNREAD;   body = T_BODYUNREAD;   }
         else if (code == "NO_WRITE")       { head = T_HEADNOWRITE;  body = T_BODYNOWRITE;  }
+        else if (code == "STATE_INVALID")  { head = T_HEADSTATE;    body = T_BODYSTATE;    }
         // 兜底那支也给「设置游戏目录」。原来只有 NO_WOW / NO_CHARACTER 给，
         // 于是任何没归类的失败（只读目录、PowerShell 被组策略挡住…）都只剩
         // 「重新扫描」，而重试永远同样失败 —— 唯一的出口摸不到。

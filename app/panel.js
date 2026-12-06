@@ -397,6 +397,19 @@
       if (so.seasonMismatch) flags.appendChild(el('span', 'badge warn', tn('旧赛季 {seasons}', { seasons: so.seasons.join('/') })));
       if (so.stale) flags.appendChild(el('span', 'badge warn', tn('{n} 天未更新', { n: so.ageDays })));
       if (so.degraded) flags.appendChild(el('span', 'badge warn', '使用备份'));
+      if (so.protection) {
+        flags.appendChild(el('span', 'badge bad', '扫描保护：保留旧数据'));
+        row.appendChild(el('p', 'note', tn('检测到{reason}：{old} → {now} 个角色；保留的数据采集于 {when}。', {
+          reason: tr(so.protection.reason === 'source_missing' ? '来源缺失或不可读' : '角色集合减少或被替换'),
+          old: so.protection.previousCount, now: so.protection.currentCount,
+          when: new Date(so.protection.capturedAt * 1000).toLocaleString(locale())
+        })));
+        row.appendChild(el('p', 'hint2', '先检查游戏存档与配置同步；只有确认删角或迁移属实时，才接受当前变化。'));
+        row.appendChild(button('确认接受当前变化', 'mini', function () {
+          if (!global.confirm(tn('接受 {name} 的当前存档？缺少的角色将从看板和本周记录移除；覆盖前快照仍保留在 data/snapshots。', { name: so.displayName }))) return;
+          if (AE.acceptScanSource) AE.acceptScanSource(so);
+        }));
+      }
       if (flags.childNodes.length) row.appendChild(flags);
 
       var path = el('div', 'source-path', so.path);
@@ -1003,6 +1016,10 @@
     kv(sum, '最后更新', ch.lastUpdate ? new Date(ch.lastUpdate * 1000).toLocaleString(locale()) : '·');
     kv(sum, '数据赛季', ch.season || '未记录');
     body.appendChild(sum);
+    var source = m.sources.filter(function (entry) { return entry.id === ch.sourceId; })[0];
+    if (source && source.protection) body.appendChild(el('p', 'note', tn('此角色来自扫描保护保留的旧数据，采集于 {when}，不代表当前游戏进度。', {
+      when: new Date(source.protection.capturedAt * 1000).toLocaleString(locale())
+    })));
 
     // -- best runs per dungeon
     var runs = m.columns.dungeonIds.map(function (id) {
@@ -1148,7 +1165,7 @@
       body.appendChild(el('h3', null, '货币'));
       var ct = el('table', 'mini-table');
       var chr = el('tr');
-      ['货币', '类别', '当前', '上限', '本周'].forEach(function (h) { chr.appendChild(el('th', null, h)); });
+      ['货币', '类别', '当前', '背包', '上限', '本周'].forEach(function (h) { chr.appendChild(el('th', null, h)); });
       ct.appendChild(chr);
       curTypes.forEach(function (ty) {
         ch.currencies.byType[ty].forEach(function (c) {
@@ -1156,6 +1173,7 @@
           tr.appendChild(el('td', null, c.name));
           tr.appendChild(el('td', null, L.currencyTypeZh[ty] || ty));
           tr.appendChild(el('td', 'num', AE.fmt.group3(c.quantity)));
+          tr.appendChild(el('td', 'num', c.type === 'item' && c.bagCount != null ? AE.fmt.group3(c.bagCount) : '·'));
           tr.appendChild(el('td', 'num', c.maxQuantity ? AE.fmt.group3(c.maxQuantity) : '·'));
           tr.appendChild(el('td', 'num', c.maxWeekly ? (c.earnedThisWeek + '/' + c.maxWeekly) : '·'));
           ct.appendChild(tr);

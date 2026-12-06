@@ -88,6 +88,19 @@ separately.
 installed / installed but disabled / never logged in). The usual fix: install
 AlterEgo, log in, `/reload`, then click "Rescan".
 
+**Characters disappear or scan protection activates** The board retains the last
+trusted data for an anomalous account while updating healthy accounts. Review
+counts and capture times in **Settings → Data → Data sources**. Check configuration
+sync and game saves before accepting an intentional deletion or migration with
+**Accept current changes**. Previous snapshots live in `data/snapshots/`; old weekly
+progress is not copied into a new week. See [scan protection](scan-protection.md)
+for recovery instructions (Chinese).
+
+**WoW 12.1.7** The current save pipeline has been checked, including an optional
+Ascendant Venomstone column and bag counts. AlterEgo v1.6.9 still declares an older
+interface version; enable **Load out of date AddOns** if needed, then `/reload`
+in game and rescan.
+
 **Data is stale after a `/reload`** The board reads the save the addon writes to
 disk, never game memory. 1.17.1 fixed open boards not refreshing, an incorrect
 file-watcher callback thread, and missed retries after a failed scan. New

@@ -15,6 +15,25 @@
 (function (global) {
   'use strict';
   global.AE_I18N_EN = {
+    '背包': 'In bags',
+    '背包持有　{n}': 'In bags  {n}',
+    '扫描保护：保留旧数据': 'Scan protection: previous data retained',
+    '来源缺失或不可读': 'a missing or unreadable source',
+    '角色集合减少或被替换': 'removed or replaced characters',
+    '检测到{reason}：{old} → {now} 个角色；保留的数据采集于 {when}。': 'Detected {reason}: {old} → {now} characters. Retained data was captured at {when}.',
+    '先检查游戏存档与配置同步；只有确认删角或迁移属实时，才接受当前变化。': 'Check game saves and configuration sync first. Accept only if the deletion or migration is intentional.',
+    '确认接受当前变化': 'Accept current changes',
+    '接受 {name} 的当前存档？缺少的角色将从看板和本周记录移除；覆盖前快照仍保留在 data/snapshots。': 'Accept the current save for {name}? Missing characters will be removed from the board and this week’s record. A previous snapshot remains in data/snapshots.',
+    '此角色来自扫描保护保留的旧数据，采集于 {when}，不代表当前游戏进度。': 'This character uses previous data retained by scan protection, captured at {when}; it does not represent current game progress.',
+    '扫描保护保留的旧数据，采集于 {when}': 'Previous data retained by scan protection, captured at {when}',
+    '{name}：扫描保护已保留旧数据（{old} → {now} 个角色）。请到设置 → 数据源核对。': '{name}: scan protection retained previous data ({old} → {now} characters). Review it in Settings → Data sources.',
+    '{name} 与 {other} 存在重复角色，请检查配置同步或账号迁移。': '{name} and {other} contain duplicate characters. Check configuration sync or account migration.',
+    '{name} 的接口版本标记旧于客户端，请确认已启用「加载过期插件」。': '{name} declares an older interface version than the client. Make sure “Load out of date AddOns” is enabled.',
+    '可信扫描状态损坏，已停止发布。请先备份 data，再从 data/snapshots 恢复 scan-state.json。': 'The trusted scan state is damaged; publishing was stopped. Back up data, then restore scan-state.json from data/snapshots.',
+    '存档已变化，未接受此次操作。请先刷新扫描，再核对最新的保护提示。': 'The save changed; acceptance was cancelled. Rescan and review the latest protection warning.',
+    '请在看板目录运行确认命令': 'Run this confirmation command from the board folder',
+    '复制命令': 'Copy command',
+    '确认命令': 'Confirmation command',
 
     // ------------------------------------------------------ index.html static
     '关闭': 'Close',
@@ -416,7 +435,8 @@
     '{n} 天未更新': function (v) { return v.n + (v.n === 1 ? ' day' : ' days') + ' without an update'; },
 
     // ----------------------------------------------------- history / vault / export
-    '共 {n} 个游戏周的快照。按 WoW 周重置时间分桶，不是自然周。': function (v) { return (v.n === 1 ? '1 game-week snapshot' : v.n + ' game-week snapshots') + '. Bucketed by WoW weekly reset, not calendar weeks.'; },
+    '共 {n} 份周快照。按各数据源的游戏周重置时间分别记录，日期按本机时区显示。': function (v) { return (v.n === 1 ? '1 weekly snapshot' : v.n + ' weekly snapshots') + '. Each source follows its own WoW weekly reset. Dates use your computer\'s time zone.'; },
+    '周重置：{when}': 'Weekly reset: {when}',
     '目前只有本周，等下周重置后就能看到变化。': 'Only this week so far; changes will appear after next week’s reset.',
     '历史快照里的角色都被主表的筛选挡掉了 —— 这里跟随主表：在首页生效的隐藏账号 / 角色 / 服务器、搜索词，同样作用在这里。': 'Every character in the history snapshots is filtered out by the main table — this view follows the main table: hidden accounts / characters / realms and the search term apply here too.',
     '历史数据处理失败：{msg}': 'Could not process history data: {msg}',

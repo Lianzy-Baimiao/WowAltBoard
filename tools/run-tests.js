@@ -3151,6 +3151,8 @@ var VERIFIERS = [
   // scanner only read Data\, and nothing errored -- the page just lost its
   // dungeon abbrs, raid order and season label. Both layouts are pinned here.
   { label: '插件数据表', script: 'check-scan-addon-tables.js' },
+  { label: '扫描防丢保护', script: 'check-scan-protection.js', own: true },
+  { label: '12.1.7 展示', script: 'check-scan-display.js', own: true },
   { label: 'Desktop scan', script: 'check-desktop-scan.js', own: true },
   { label: 'Launcher watch', script: 'check-launcher-watch.js', own: true },
   { label: 'Live refresh', script: 'check-live-refresh.js', own: true },

@@ -123,5 +123,16 @@ assert.equal(board.reloads(), 0, 'browser fallback must not claim to have scanne
 assert.equal(board.toasts.length, 1, 'browser fallback explains how to scan');
 assert.ok(board.toasts[0].actions.length, 'browser fallback still offers reload-only');
 board.toasts[0].actions[0].onClick(); assert.equal(board.reloads(), 1);
+var source = { sourceKey: 'a'.repeat(64), protection: { fingerprint: 'b'.repeat(64) } };
+board = dashboard('0', true);
+board.env.AE.acceptScanSource(source);
+assert.equal(board.messages[0].acceptSource, source.sourceKey);
+assert.equal(board.messages[0].acceptFingerprint, source.protection.fingerprint);
+board.reply({ type: 'scan-result', id: board.messages[0].id, ok: false, error: 'ACCEPT_CHANGED' });
+assert.equal(board.reloads(), 0, 'changed candidate does not reload or accept stale confirmation');
+board = dashboard('0');
+board.env.AE.acceptScanSource(source);
+assert.ok(board.toasts[0].body.includes('-AcceptSource ' + source.sourceKey));
+assert.ok(board.toasts[0].body.includes('-AcceptFingerprint ' + source.protection.fingerprint));
 console.log('Manual scan: request, busy state, result correlation, failure, timeout and browser fallback passed');
 console.log('Live refresh: latest scan, unchanged scan, focus, opt-out, editing, retry and cache checks passed');

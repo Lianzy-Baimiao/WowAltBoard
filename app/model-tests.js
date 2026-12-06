@@ -544,11 +544,10 @@
       return true;
     });
 
-    t('weeklyReset 是一个合理的未来时间', function () {
+    t('weeklyReset 与扫描时间属于相邻游戏周', function () {
       if (!m.weeklyReset) return '没有读到 weeklyReset';
-      var now = Math.floor(Date.now() / 1000);
-      var days = (m.weeklyReset - now) / 86400;
-      return (days > -8 && days < 8) || ('距今 ' + days.toFixed(1) + ' 天，看起来不对');
+      var days = (m.weeklyReset - m.scannedAt) / 86400;
+      return (days > -8 && days < 8) || ('距扫描 ' + days.toFixed(1) + ' 天，看起来不对');
     });
 
     t('副本中文缩写唯一且是中文', function () {

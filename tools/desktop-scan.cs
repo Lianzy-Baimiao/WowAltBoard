@@ -6,8 +6,11 @@ using System.IO;
 internal static class DesktopScanner
 {
     // A null result means success; otherwise return a small, non-sensitive code.
-    internal static string Run(string root, int timeoutMs = 120000)
+    internal static string Run(string root, int timeoutMs = 120000, string acceptSource = null, string acceptFingerprint = null)
     {
+        if ((acceptSource != null || acceptFingerprint != null) &&
+            (!System.Text.RegularExpressions.Regex.IsMatch(acceptSource ?? "", "^[a-f0-9]{64}$") ||
+             !System.Text.RegularExpressions.Regex.IsMatch(acceptFingerprint ?? "", "^[a-f0-9]{64}$"))) return "ACCEPT_CHANGED";
         string script = Path.Combine(root, "tools", "scan.ps1");
         if (!File.Exists(script)) return "MISSING_SCRIPT";
         try
@@ -16,6 +19,7 @@ internal static class DesktopScanner
             info.FileName = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System),
                 "WindowsPowerShell", "v1.0", "powershell.exe");
             info.Arguments = "-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"" + script + "\"";
+            if (acceptSource != null) info.Arguments += " -AcceptSource " + acceptSource + " -AcceptFingerprint " + acceptFingerprint;
             info.WorkingDirectory = root;
             info.UseShellExecute = false;
             info.CreateNoWindow = true;

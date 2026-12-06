@@ -78,7 +78,8 @@
    * unfinished vault row.
    */
   function isWeeklyActive(ch) {
-    var reset = state.model.weeklyReset;
+    var reset = ch.weeklyReset;
+    if (reset && reset <= state.model.scannedAt) return false;
     // weeklyReset is the epoch of the NEXT reset, so the current week began a
     // week earlier.
     var weekStart = reset ? reset - 7 * 86400 : 0;
@@ -446,8 +447,17 @@
       else if (s.seasonMismatch) warn.push(tn('{name}：旧赛季数据', { name: s.displayName }));
       else if (s.stale) warn.push(tn('{name}：{n} 天未更新', { name: s.displayName, n: s.ageDays }));
       if (s.degraded) hard.push(tn('{name}：使用了备份文件（数据是上一次登录写的）', { name: s.displayName }));
+      if (s.protection) hard.push(tn('{name}：扫描保护已保留旧数据（{old} → {now} 个角色）。请到设置 → 数据源核对。', {
+        name: s.displayName, old: s.protection.previousCount, now: s.protection.currentCount
+      }));
     });
     m.scanErrors.forEach(function (e) { hard.push(tn('读取失败：{path}', { path: e.path })); });
+    (m.scanWarnings || []).forEach(function (warning) {
+      if (warning.code === 'duplicate_guids') hard.push(tn('{name} 与 {other} 存在重复角色，请检查配置同步或账号迁移。', {
+        name: warning.account, other: warning.otherAccount
+      }));
+      if (warning.code === 'addon_interface') warn.push(tn('{name} 的接口版本标记旧于客户端，请确认已启用「加载过期插件」。', { name: warning.account }));
+    });
 
     var box = doc.getElementById('warnings');
     var soft = warn.join('　·　');

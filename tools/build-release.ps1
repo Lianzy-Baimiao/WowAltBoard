@@ -134,6 +134,8 @@ $dropFromPkg = @(
     'tools\check-scan-bagsync.js', # builds 0/1/2-account fake WoW trees; scanner regression test
     'tools\check-scan-backups.js', # same, for the Myslot/edit-mode backup collection path
     'tools\check-scan-addon-tables.js', # same, for AlterEgo's Data\ vs Libs\LiqUI\Data\ table layouts
+    'tools\check-scan-protection.js',
+    'tools\check-scan-display.js',
     'tools\check-anchors.js',    # static anchor check for the mutate-* suites -- which are
                                  # themselves dropped below, so this would find nothing
     'tools\dom-stub.js',         # test harness

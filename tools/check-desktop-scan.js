@@ -10,7 +10,9 @@ try {
   fs.mkdirSync(path.join(wow, '_retail_', 'Interface'), { recursive: true });
   write(path.join(wow, '_retail_', 'WTF', 'Account', 'TEST', 'SavedVariables', 'AlterEgo.lua'),
     'AlterEgoDB = { ["global"] = { ["weeklyReset"] = 1, ["characters"] = {}, }, }\n');
-  fs.copyFileSync(path.join(root, 'tools', 'scan.ps1'), path.join(tools, 'scan.ps1'));
+  ['scan.ps1', 'scan-protection.ps1', 'scan-lua.cs'].forEach(function (name) {
+    fs.copyFileSync(path.join(root, 'tools', name), path.join(tools, name));
+  });
   write(path.join(tools, 'config.json'), JSON.stringify({ wowPaths: [wow], checkForUpdates: false,
     absorbDownloadedSettings: false, collectBackups: false, readBagSync: false, includeFlavors: ['_retail_'] }));
   var harness = `
@@ -23,6 +25,8 @@ using System.Security.Cryptography;
 public static class ManualScanTest {
     static void Check(bool ok, string message) { if (!ok) throw new Exception(message); }
     public static void Run(string root) {
+        Check(DesktopScanner.Run(root, 120000, ";bad", new string('a', 64)) == "ACCEPT_CHANGED", "acceptance cannot inject shell arguments");
+        Check(DesktopScanner.Run(root, 120000, new string('a', 64), null) == "ACCEPT_CHANGED", "acceptance requires both tokens");
         Check(DesktopScanner.Run(root) == null, "real scanner must succeed");
         string marker = Path.Combine(root, "data", "scan-status.js");
         string oldMarker = File.ReadAllText(marker);
@@ -43,6 +47,8 @@ public static class ManualScanTest {
         }
         Check(File.ReadAllText(marker) != oldMarker, "completed manual scan publishes fresh output");
         string script = Path.Combine(root, "tools", "scan.ps1");
+        File.WriteAllText(script, "param([string]$AcceptSource, [string]$AcceptFingerprint); if ($AcceptSource -ne ('a' * 64) -or $AcceptFingerprint -ne ('b' * 64)) { exit 1 }; exit 0");
+        Check(DesktopScanner.Run(root, 120000, new string('a', 64), new string('b', 64)) == null, "accepted tokens reach the scanner unchanged");
         File.WriteAllText(script, "1..4000 | ForEach-Object { [Console]::Out.WriteLine('output noise'); [Console]::Error.WriteLine('error noise') }; Write-Output 'SCAN_ERROR=SV_UNREADABLE'; exit 1");
         Check(DesktopScanner.Run(root) == "SV_UNREADABLE", "verbose errors must drain both pipes and preserve the code");
         File.WriteAllText(script, "Start-Sleep -Seconds 20; exit 0");
